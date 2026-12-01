@@ -51,7 +51,7 @@ public class CourseController {
 
     @GetMapping
     @Operation(summary = "List courses",
-            description = "Returns a paginated, sorted list of courses with optional filters by subjectId, teacherId and period. "
+            description = "Returns active courses by default; set includeInactive=true to include INACTIVE records. "
                     + "sortBy subjectId and teacherId sort by the referenced subject.id and teacher.id.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Paginated list of courses"),
@@ -65,11 +65,12 @@ public class CourseController {
             @RequestParam(required = false) String sortDirection,
             @RequestParam(required = false) Long subjectId,
             @RequestParam(required = false) Long teacherId,
-            @RequestParam(required = false) String period) {
+            @RequestParam(required = false) String period,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
 
         PageRequest pageRequest = pageRequestFactory.create(
                 pageNumber, pageSize, sortBy, sortDirection, ALLOWED_SORT_FIELDS);
-        return ResponseEntity.ok(courseService.findAll(pageRequest, subjectId, teacherId, period));
+        return ResponseEntity.ok(courseService.findAll(pageRequest, subjectId, teacherId, period, includeInactive));
     }
 
     @GetMapping("/{id}")
@@ -120,10 +121,10 @@ public class CourseController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a course",
-            description = "Deleting a course is always allowed.")
+    @Operation(summary = "Deactivate a course",
+            description = "Marks a course as INACTIVE and keeps the row.")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Course deleted"),
+            @ApiResponse(responseCode = "204", description = "Course marked as INACTIVE"),
             @ApiResponse(responseCode = "404", description = "Course not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })

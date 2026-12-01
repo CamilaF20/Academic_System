@@ -99,6 +99,7 @@ services:
       DB_NAME: students_db
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SEED_ENABLED: ${SEED_ENABLED:-never}
       AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       AZURE_STORAGE_CONTAINER_NAME: ${AZURE_STORAGE_CONTAINER_NAME:-academic-files}
     depends_on:
@@ -151,9 +152,16 @@ services:
       DB_NAME: enrollments_db
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SEED_ENABLED: ${SEED_ENABLED:-never}
+      STUDENTS_SERVICE_URL: http://students-service:8081
+      SUBJECTS_SERVICE_URL: http://subjects-service:8082
     depends_on:
       postgres:
         condition: service_healthy
+      students-service:
+        condition: service_started
+      subjects-service:
+        condition: service_started
     networks:
       - acad-network
 

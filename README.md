@@ -62,10 +62,11 @@ En cumplimiento con los requerimientos de la asignatura de **Sistemas Distribuid
    cp .env.example .env
    ```
 
-3. Construir e iniciar todos los servicios con Docker Compose:
+3. Construir e iniciar todos los servicios con Docker Compose. En el **primer arranque** habilita la siembra inicial:
    ```bash
-   docker compose up --build -d
+   SEED_ENABLED=always docker compose up --build -d
    ```
+   En arranques posteriores **no** lleves la variable (`docker compose up -d`). Los scripts `data.sql` insertan registros con IDs fijos: repetirlos generaría duplicados o errores, y los datos ya se conservan en el volumen de PostgreSQL. Si ya existen contenedores creados con la variable, recrea los servicios (`docker compose up -d --force-recreate enrollments-service students-service`): `docker restart` no re-evalúa variables de entorno.
 
 4. Verificar que todos los contenedores estén saludables:
    ```bash

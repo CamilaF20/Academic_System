@@ -1,0 +1,27 @@
+
+{
+  "rules": [
+    {
+      "enabled": true,
+      "name": "retener-30-dias-datos-reales",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": {
+          "blobTypes": [
+            "blockBlob"
+          ],
+          "prefixMatch": [
+            "logs-datalake/year="
+          ]
+        },
+        "actions": {
+          "baseBlob": {
+            "delete": {
+              "daysAfterModificationGreaterThan": 30
+            }
+          }
+        }
+      }
+    }
+  ]
+}

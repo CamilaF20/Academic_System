@@ -14,6 +14,7 @@ import {
   FileText
 } from 'lucide-react';
 import { apiRequest, sanitizeMediaUrl } from '../api/client';
+import EnrollmentForm from './EnrollmentForm';
 
 export default function StudentPortal({ currentUser, onLogout }) {
   const [activeTab, setActiveTab] = useState('detail'); // 'detail' | 'subjects'
@@ -221,6 +222,8 @@ export default function StudentPortal({ currentUser, onLogout }) {
                       <span>Asignaturas Inscritas ({enrollments.length})</span>
                     </h3>
                   </div>
+
+                  <EnrollmentForm studentId={myStudentId} onEnrolled={fetchMyDetail} />
 
                   {enrollments.length === 0 ? (
                     <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">

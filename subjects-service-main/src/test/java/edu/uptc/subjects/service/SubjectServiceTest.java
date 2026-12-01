@@ -16,6 +16,7 @@ import edu.uptc.subjects.exception.ConflictException;
 import edu.uptc.subjects.exception.ResourceNotFoundException;
 import edu.uptc.subjects.mapper.SubjectMapper;
 import edu.uptc.subjects.repository.CourseRepository;
+import edu.uptc.subjects.repository.SubjectDocumentRepository;
 import edu.uptc.subjects.repository.SubjectRepository;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,12 @@ class SubjectServiceTest {
     @Mock
     private CourseRepository courseRepository;
 
+    @Mock
+    private SubjectDocumentRepository documentRepository;
+
+    @Mock
+    private AzureBlobStorageService blobStorageService;
+
     @InjectMocks
     private SubjectService service;
 
@@ -65,7 +72,8 @@ class SubjectServiceTest {
         Subject entity = new Subject("Distributed Systems", 3, "Systems Engineering");
 
         when(repository.findById(4L)).thenReturn(Optional.of(entity));
-        when(mapper.toResponse(entity)).thenReturn(new SubjectResponse(4L, "Distributed Systems", 3, "Systems Engineering"));
+        when(documentRepository.findFirstBySubjectIdOrderByUploadedAtDesc(any())).thenReturn(Optional.empty());
+        when(mapper.toResponse(entity, null, null)).thenReturn(new SubjectResponse(4L, "Distributed Systems", 3, "Systems Engineering"));
 
         SubjectResponse result = service.findById(4L);
 
@@ -90,8 +98,9 @@ class SubjectServiceTest {
         Page<Subject> page = new PageImpl<>(List.of(s1, s2), pageRequest, 2);
 
         when(repository.findAll(any(Specification.class), eq(pageRequest))).thenReturn(page);
-        when(mapper.toResponse(s1)).thenReturn(new SubjectResponse(1L, "A", 3, "P"));
-        when(mapper.toResponse(s2)).thenReturn(new SubjectResponse(2L, "B", 4, "P"));
+        when(documentRepository.findFirstBySubjectIdOrderByUploadedAtDesc(any())).thenReturn(Optional.empty());
+        when(mapper.toResponse(s1, null, null)).thenReturn(new SubjectResponse(1L, "A", 3, "P"));
+        when(mapper.toResponse(s2, null, null)).thenReturn(new SubjectResponse(2L, "B", 4, "P"));
 
         PageResponse<SubjectResponse> result = service.findAll(pageRequest, "na", "pro", 3);
 
@@ -108,7 +117,8 @@ class SubjectServiceTest {
         SubjectRequest request = new SubjectRequest("New", 5, "New Program");
 
         when(repository.findById(1L)).thenReturn(Optional.of(entity));
-        when(mapper.toResponse(entity)).thenReturn(new SubjectResponse(1L, "New", 5, "New Program"));
+        when(documentRepository.findFirstBySubjectIdOrderByUploadedAtDesc(any())).thenReturn(Optional.empty());
+        when(mapper.toResponse(entity, null, null)).thenReturn(new SubjectResponse(1L, "New", 5, "New Program"));
 
         SubjectResponse result = service.update(1L, request);
 
@@ -130,6 +140,7 @@ class SubjectServiceTest {
     void shouldDelete_whenSubjectExists() {
         when(repository.findById(1L)).thenReturn(Optional.of(new Subject("A", 3, "P")));
         when(courseRepository.existsBySubjectId(1L)).thenReturn(false);
+        when(documentRepository.findBySubjectIdOrderByUploadedAtDesc(1L)).thenReturn(List.of());
 
         service.delete(1L);
 

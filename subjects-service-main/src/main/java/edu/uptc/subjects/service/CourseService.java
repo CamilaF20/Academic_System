@@ -4,6 +4,7 @@ import edu.uptc.subjects.dto.CourseRequest;
 import edu.uptc.subjects.dto.CourseResponse;
 import edu.uptc.subjects.dto.PageResponse;
 import edu.uptc.subjects.entity.Course;
+import edu.uptc.subjects.entity.RecordStatus;
 import edu.uptc.subjects.entity.Subject;
 import edu.uptc.subjects.entity.Teacher;
 import edu.uptc.subjects.exception.ResourceNotFoundException;
@@ -39,8 +40,10 @@ public class CourseService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<CourseResponse> findAll(PageRequest pageRequest, Long subjectId, Long teacherId, String period) {
-        Specification<Course> spec = CourseSpecifications.withFilters(subjectId, teacherId, period);
+    public PageResponse<CourseResponse> findAll(PageRequest pageRequest, Long subjectId, Long teacherId, String period,
+            boolean includeInactive) {
+        Specification<Course> spec = CourseSpecifications.withFilters(
+                subjectId, teacherId, period, includeInactive);
         Page<Course> page = repository.findAll(spec, pageRequest);
         List<CourseResponse> content = page.getContent().stream().map(mapper::toResponse).toList();
         return new PageResponse<>(content, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
@@ -74,8 +77,9 @@ public class CourseService {
 
     @Transactional
     public void delete(Long id) {
-        findByIdOrThrow(id);
-        repository.deleteById(id);
+        Course course = findByIdOrThrow(id);
+        course.setStatus(RecordStatus.INACTIVE);
+        repository.save(course);
     }
 
     private Course findByIdOrThrow(Long id) {

@@ -7,4 +7,10 @@ dist/
 .idea/
 .vscode/
 postgres_data/
+.venv/
+analytics/datalake/raw/
+analytics/datalake/processed/
+analytics/datalake/quarantine/
+analytics/datalake/.last_export*
+analytics/datalake_sim/
 

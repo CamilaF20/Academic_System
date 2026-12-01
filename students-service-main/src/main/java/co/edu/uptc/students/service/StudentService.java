@@ -15,6 +15,7 @@ import co.edu.uptc.students.dto.PageResponse;
 import co.edu.uptc.students.dto.StudentRequest;
 import co.edu.uptc.students.dto.StudentResponse;
 import co.edu.uptc.students.entity.Program;
+import co.edu.uptc.students.entity.RecordStatus;
 import co.edu.uptc.students.entity.Student;
 import co.edu.uptc.students.exception.BadRequestException;
 import co.edu.uptc.students.exception.DuplicateResourceException;
@@ -41,10 +42,11 @@ public class StudentService {
 
     @Transactional(readOnly = true)
     public PageResponse<StudentResponse> getAll(String firstName, String lastName, Long programId, String email,
-            int pageNumber, int pageSize, String sortBy, String sortDirection) {
+            int pageNumber, int pageSize, String sortBy, String sortDirection, boolean includeInactive) {
 
         Pageable pageable = PageRequest.of(pageNumber, pageSize, buildSort(sortBy, sortDirection));
-        Specification<Student> specification = buildSpecification(firstName, lastName, programId, email);
+        Specification<Student> specification = buildSpecification(
+                firstName, lastName, programId, email, includeInactive);
 
         Page<Student> page = studentRepository.findAll(specification, pageable);
 
@@ -95,7 +97,9 @@ public class StudentService {
 
     @Transactional
     public void delete(Long id) {
-        studentRepository.delete(findStudentOrThrow(id));
+        Student student = findStudentOrThrow(id);
+        student.setStatus(RecordStatus.INACTIVE);
+        studentRepository.save(student);
     }
 
     private Student findStudentOrThrow(Long id) {
@@ -115,10 +119,13 @@ public class StudentService {
     }
 
     private Specification<Student> buildSpecification(String firstName, String lastName, Long programId,
-            String email) {
+            String email, boolean includeInactive) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            if (!includeInactive) {
+                predicates.add(cb.equal(root.get("status"), RecordStatus.ACTIVE));
+            }
             if (firstName != null && !firstName.isBlank()) {
                 predicates.add(cb.like(cb.lower(root.get("firstName")), "%" + firstName.toLowerCase() + "%"));
             }
@@ -207,6 +214,7 @@ public class StudentService {
                 student.getEmail(),
                 student.getProgram().getId(),
                 photoUrl,
-                student.getPhotoOriginalName());
+                student.getPhotoOriginalName(),
+                student.getStatus());
     }
 }

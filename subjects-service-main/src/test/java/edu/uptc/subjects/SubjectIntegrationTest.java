@@ -70,7 +70,8 @@ class SubjectIntegrationTest {
         Subject saved = subjectRepository.save(new Subject("Distributed Systems", 3, "Systems Engineering"));
 
         String expected = """
-                {"id": %d, "name": "Distributed Systems", "credits": 3, "program": "Systems Engineering"}
+                {"id": %d, "name": "Distributed Systems", "credits": 3, "program": "Systems Engineering",
+                 "pdfUrl": null, "pdfOriginalName": null}
                 """.formatted(saved.getId());
 
         mockMvc.perform(get("/api/subjects/" + saved.getId()))

@@ -4,11 +4,6 @@
 -- Includes full data for Student ID 12 (Course 7, Period 2026-2) for Gateway /detalle testing
 -- =========================================================================
 
--- Clear existing data (in reverse order of foreign key dependency)
-DELETE FROM grades;
-DELETE FROM enrollment_status_history;
-DELETE FROM enrollments;
-
 -- -------------------------------------------------------------------------
 -- ENROLLMENTS
 -- -------------------------------------------------------------------------

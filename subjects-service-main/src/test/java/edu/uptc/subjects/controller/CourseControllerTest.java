@@ -3,7 +3,9 @@ package edu.uptc.subjects.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,6 +19,7 @@ import edu.uptc.subjects.config.PageRequestFactory;
 import edu.uptc.subjects.dto.CourseRequest;
 import edu.uptc.subjects.dto.CourseResponse;
 import edu.uptc.subjects.dto.PageResponse;
+import edu.uptc.subjects.entity.RecordStatus;
 import edu.uptc.subjects.exception.ResourceNotFoundException;
 import edu.uptc.subjects.service.CourseService;
 import java.util.List;
@@ -44,7 +47,7 @@ class CourseControllerTest {
                 List.of(new CourseResponse(7L, 4L, 3L, "Monday-Wednesday 8:00-10:00", "2026-2", 30)),
                 0, 10, 1, 1);
 
-        when(courseService.findAll(any(), any(), any(), any())).thenReturn(page);
+        when(courseService.findAll(any(), any(), any(), any(), anyBoolean())).thenReturn(page);
 
         mockMvc.perform(get("/api/courses"))
                 .andExpect(status().isOk())
@@ -64,7 +67,7 @@ class CourseControllerTest {
     void shouldPassFiltersAndNestedSort_thenMapSortBy() throws Exception {
         PageResponse<CourseResponse> page = new PageResponse<>(List.of(), 0, 10, 0, 0);
 
-        when(courseService.findAll(any(), any(), any(), any())).thenReturn(page);
+        when(courseService.findAll(any(), any(), any(), any(), anyBoolean())).thenReturn(page);
 
         mockMvc.perform(get("/api/courses")
                         .param("sortBy", "subjectId")
@@ -75,7 +78,23 @@ class CourseControllerTest {
                 .andExpect(status().isOk());
 
         org.mockito.Mockito.verify(courseService)
-                .findAll(any(), eq(4L), eq(3L), eq("2026-2"));
+                .findAll(any(), eq(4L), eq(3L), eq("2026-2"), eq(false));
+    }
+
+    @Test
+    void shouldPassIncludeInactive_whenParamIsTrue() throws Exception {
+        PageResponse<CourseResponse> page = new PageResponse<>(
+                List.of(new CourseResponse(7L, 4L, 3L, "Monday 8:00", "2026-2", 30, RecordStatus.INACTIVE)),
+                0, 10, 1, 1);
+
+        when(courseService.findAll(any(), isNull(), isNull(), isNull(), eq(true))).thenReturn(page);
+
+        mockMvc.perform(get("/api/courses").param("includeInactive", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value("INACTIVE"));
+
+        org.mockito.Mockito.verify(courseService)
+                .findAll(any(), isNull(), isNull(), isNull(), eq(true));
     }
 
     @Test
@@ -153,13 +172,15 @@ class CourseControllerTest {
     @Test
     void shouldReturnCourse_whenFindingById() throws Exception {
         when(courseService.findById(7L))
-                .thenReturn(new CourseResponse(7L, 4L, 3L, "Monday-Wednesday 8:00-10:00", "2026-2", 30));
+                .thenReturn(new CourseResponse(7L, 4L, 3L, "Monday-Wednesday 8:00-10:00", "2026-2", 30,
+                        RecordStatus.INACTIVE));
 
         mockMvc.perform(get("/api/courses/7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.subjectId").value(4))
-                .andExpect(jsonPath("$.teacherId").value(3));
+                .andExpect(jsonPath("$.teacherId").value(3))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
     }
 
     @Test

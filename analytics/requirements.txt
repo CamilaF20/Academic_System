@@ -1,0 +1,8 @@
+pyarrow>=15
+duckdb>=1.0
+pandas>=2.0
+# Solo instale el SDK de SU nube (lo usa upload.py):
+# boto3            # AWS S3
+# azure-storage-blob  # Azure Blob Storage
+# google-cloud-storage  # Google Cloud Storage
+# ibm-cos-sdk      # IBM Cloud Object Storage

@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import co.edu.uptc.students.dto.PageResponse;
 import co.edu.uptc.students.dto.StudentRequest;
 import co.edu.uptc.students.dto.StudentResponse;
+import co.edu.uptc.students.entity.RecordStatus;
 import co.edu.uptc.students.exception.DuplicateResourceException;
 import co.edu.uptc.students.exception.ResourceNotFoundException;
 import co.edu.uptc.students.service.StudentService;
@@ -47,13 +48,18 @@ class StudentsControllerTest {
         return new StudentResponse(1L, "Laura", "Gomez", "laura.gomez@uptc.edu.co", 2L);
     }
 
+    private StudentResponse inactiveStudent() {
+        return new StudentResponse(1L, "Laura", "Gomez", "laura.gomez@uptc.edu.co", 2L,
+                null, null, RecordStatus.INACTIVE);
+    }
+
     // ---------- GET /api/students ----------
 
     @Test
     void getAll_shouldReturn200WithDefaultPaginationAndSorting_whenNoParamsProvided() throws Exception {
         PageResponse<StudentResponse> page = new PageResponse<>(List.of(sampleStudent()), 0, 10, 1, 1);
-        when(studentService.getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc")))
-                .thenReturn(page);
+        when(studentService.getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc"),
+                eq(false))).thenReturn(page);
 
         mockMvc.perform(get("/api/students"))
                 .andExpect(status().isOk())
@@ -65,14 +71,14 @@ class StudentsControllerTest {
                 .andExpect(jsonPath("$.totalPages").value(1));
 
         verify(studentService, times(1))
-                .getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc"));
+                .getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc"), eq(false));
     }
 
     @Test
     void getAll_shouldForwardFiltersPaginationAndSorting_whenQueryParamsProvided() throws Exception {
         PageResponse<StudentResponse> page = new PageResponse<>(List.of(sampleStudent()), 0, 10, 1, 1);
         when(studentService.getAll(eq("Laura"), eq("Gomez"), eq(2L), eq("laura"), eq(0), eq(10),
-                eq("lastName"), eq("desc"))).thenReturn(page);
+                eq("lastName"), eq("desc"), eq(false))).thenReturn(page);
 
         mockMvc.perform(get("/api/students")
                         .param("pageNumber", "0")
@@ -86,7 +92,22 @@ class StudentsControllerTest {
                 .andExpect(status().isOk());
 
         verify(studentService, times(1))
-                .getAll(eq("Laura"), eq("Gomez"), eq(2L), eq("laura"), eq(0), eq(10), eq("lastName"), eq("desc"));
+                .getAll(eq("Laura"), eq("Gomez"), eq(2L), eq("laura"), eq(0), eq(10), eq("lastName"), eq("desc"),
+                        eq(false));
+    }
+
+    @Test
+    void getAll_shouldForwardIncludeInactive_whenParamIsTrue() throws Exception {
+        PageResponse<StudentResponse> page = new PageResponse<>(List.of(inactiveStudent()), 0, 10, 1, 1);
+        when(studentService.getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc"),
+                eq(true))).thenReturn(page);
+
+        mockMvc.perform(get("/api/students").param("includeInactive", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value("INACTIVE"));
+
+        verify(studentService, times(1))
+                .getAll(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc"), eq(true));
     }
 
     // ---------- GET /api/students/{id} ----------
@@ -99,6 +120,16 @@ class StudentsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.firstName").value("Laura"));
+    }
+
+    @Test
+    void getById_shouldReturn200WithInactiveStatus_whenStudentIsInactive() throws Exception {
+        when(studentService.getById(1L)).thenReturn(inactiveStudent());
+
+        mockMvc.perform(get("/api/students/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
     }
 
     @Test

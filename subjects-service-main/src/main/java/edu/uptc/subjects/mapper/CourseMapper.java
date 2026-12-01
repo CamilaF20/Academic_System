@@ -21,6 +21,7 @@ public class CourseMapper {
                 course.getTeacher().getId(),
                 course.getSchedule(),
                 course.getPeriod(),
-                course.getCapacity());
+                course.getCapacity(),
+                course.getStatus());
     }
 }

@@ -3,7 +3,9 @@ package edu.uptc.enrollments.controller;
 import edu.uptc.enrollments.dto.common.PagedResponse;
 import edu.uptc.enrollments.dto.request.CreateEnrollmentRequest;
 import edu.uptc.enrollments.dto.request.UpdateEnrollmentRequest;
+import edu.uptc.enrollments.dto.response.CourseSeatsResponse;
 import edu.uptc.enrollments.dto.response.EnrollmentDetailResponse;
+import edu.uptc.enrollments.dto.response.EnrollmentRegistrationResult;
 import edu.uptc.enrollments.dto.response.EnrollmentResponse;
 import edu.uptc.enrollments.entity.EnrollmentStatus;
 import edu.uptc.enrollments.exception.ErrorResponse;
@@ -15,16 +17,17 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/enrollments")
-@CrossOrigin(origins = "*")
 @Tag(name = "Enrollments", description = "Operations for student course enrollments management")
 public class EnrollmentController {
+
+    private static final String ERROR_TYPE_ATTRIBUTE = "errorType";
+    private static final String IDEMPOTENT_REPLAY_ERROR_TYPE = "IdempotentReplay";
 
     private final EnrollmentService enrollmentService;
 
@@ -43,19 +48,32 @@ public class EnrollmentController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create an enrollment", description = "Registers a student in a course for a specific academic period and generates initial status audit entry.")
+    @Operation(summary = "Create an enrollment", description = "Registers a student in a course for a specific academic period, reserves a seat and generates an initial status audit entry.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Enrollment created successfully",
                     content = @Content(schema = @Schema(implementation = EnrollmentResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Invalid request payload",
+            @ApiResponse(responseCode = "200", description = "Previous enrollment replayed for the same idempotency key",
+                    content = @Content(schema = @Schema(implementation = EnrollmentResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid request payload or idempotency key",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "Student is already enrolled in this course for this period",
+            @ApiResponse(responseCode = "409", description = "Course is full or the student is already enrolled",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "422", description = "Referenced resources are missing, inactive, or the idempotency key was reused",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "503", description = "A remote service required for validation is unavailable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    public ResponseEntity<EnrollmentResponse> createEnrollment(@Valid @RequestBody CreateEnrollmentRequest request) {
-        EnrollmentResponse response = enrollmentService.createEnrollment(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    public ResponseEntity<EnrollmentResponse> createEnrollment(
+            @Valid @RequestBody CreateEnrollmentRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest
+    ) {
+        EnrollmentRegistrationResult result = enrollmentService.createEnrollment(request, idempotencyKey);
+        if (result.replay()) {
+            httpRequest.setAttribute(ERROR_TYPE_ATTRIBUTE, IDEMPOTENT_REPLAY_ERROR_TYPE);
+            return ResponseEntity.ok(result.response());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(result.response());
     }
 
     @GetMapping
@@ -89,6 +107,18 @@ public class EnrollmentController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/courses/{courseId}/seats")
+    @Operation(summary = "Get current seat availability for a course")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Seat availability found",
+                    content = @Content(schema = @Schema(implementation = CourseSeatsResponse.class))),
+            @ApiResponse(responseCode = "404", description = "No seat record exists for this course",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<CourseSeatsResponse> getCourseSeats(@PathVariable Long courseId) {
+        return ResponseEntity.ok(enrollmentService.getCourseSeats(courseId));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get enrollment detail by ID", description = "Retrieves an enrollment along with its grades and audit status history.")
     @ApiResponses({
@@ -103,7 +133,7 @@ public class EnrollmentController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update an enrollment", description = "Updates enrollment data. If status is modified, the reason field is mandatory for audit logging.")
+    @Operation(summary = "Update an enrollment", description = "Updates enrollment data. Cancelling releases a seat and reactivating takes one when available. A reason is mandatory for status changes.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Enrollment updated successfully",
                     content = @Content(schema = @Schema(implementation = EnrollmentResponse.class))),
@@ -111,7 +141,7 @@ public class EnrollmentController {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
             @ApiResponse(responseCode = "404", description = "Enrollment not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "409", description = "Duplicated enrollment for this student and course",
+            @ApiResponse(responseCode = "409", description = "Course is full or the student is already enrolled",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<EnrollmentResponse> updateEnrollment(
@@ -124,9 +154,9 @@ public class EnrollmentController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Delete an enrollment", description = "Deletes an enrollment record and cascades deletion to its associated grades and audit history.")
+    @Operation(summary = "Cancel an enrollment", description = "Cancels an enrollment logically, records an audit entry and releases its seat. Repeating the call is idempotent.")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Enrollment deleted successfully"),
+            @ApiResponse(responseCode = "204", description = "Enrollment cancelled successfully"),
             @ApiResponse(responseCode = "404", description = "Enrollment not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })

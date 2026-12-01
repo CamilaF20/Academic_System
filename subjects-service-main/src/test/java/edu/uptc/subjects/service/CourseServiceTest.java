@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +13,7 @@ import edu.uptc.subjects.dto.CourseRequest;
 import edu.uptc.subjects.dto.CourseResponse;
 import edu.uptc.subjects.dto.PageResponse;
 import edu.uptc.subjects.entity.Course;
+import edu.uptc.subjects.entity.RecordStatus;
 import edu.uptc.subjects.entity.Subject;
 import edu.uptc.subjects.entity.Teacher;
 import edu.uptc.subjects.exception.ResourceNotFoundException;
@@ -129,7 +131,7 @@ class CourseServiceTest {
         when(mapper.toResponse(c1)).thenReturn(new CourseResponse(1L, 4L, 3L, "Monday 8:00", "2026-2", 30));
         when(mapper.toResponse(c2)).thenReturn(new CourseResponse(2L, 4L, 3L, "Tuesday 10:00", "2026-1", 25));
 
-        PageResponse<CourseResponse> result = service.findAll(pageRequest, null, null, null);
+        PageResponse<CourseResponse> result = service.findAll(pageRequest, null, null, null, false);
 
         assertEquals(2, result.content().size());
         assertEquals(2, result.totalElements());
@@ -164,12 +166,29 @@ class CourseServiceTest {
     }
 
     @Test
-    void shouldDelete_whenCourseExists() {
-        when(repository.findById(1L)).thenReturn(Optional.of(new Course(SUBJECT, TEACHER, "S", "2026-1", 0)));
+    void shouldMarkInactiveWithoutRemovingCourse_whenCourseExists() {
+        Course entity = new Course(SUBJECT, TEACHER, "S", "2026-1", 0);
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
 
         service.delete(1L);
 
-        verify(repository).deleteById(1L);
+        assertEquals(RecordStatus.INACTIVE, entity.getStatus());
+        verify(repository).save(entity);
+        verify(repository, never()).deleteById(1L);
+    }
+
+    @Test
+    void shouldBeIdempotent_whenCourseIsAlreadyInactive() {
+        Course entity = new Course(SUBJECT, TEACHER, "S", "2026-1", 0);
+        entity.setStatus(RecordStatus.INACTIVE);
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+
+        service.delete(1L);
+        service.delete(1L);
+
+        assertEquals(RecordStatus.INACTIVE, entity.getStatus());
+        verify(repository, times(2)).save(entity);
+        verify(repository, never()).deleteById(1L);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package edu.uptc.subjects;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import edu.uptc.subjects.entity.Course;
+import edu.uptc.subjects.entity.RecordStatus;
 import edu.uptc.subjects.entity.Subject;
 import edu.uptc.subjects.entity.Teacher;
 import edu.uptc.subjects.repository.CourseRepository;
@@ -89,7 +91,7 @@ class CourseIntegrationTest {
         Course saved = saveCourse(subject, teacher, "2026-2", 30);
 
         String expected = """
-                {"id": %d, "subjectId": %d, "teacherId": %d, "schedule": "Monday-Wednesday 8:00-10:00", "period": "2026-2", "capacity": 30}
+                {"id": %d, "subjectId": %d, "teacherId": %d, "schedule": "Monday-Wednesday 8:00-10:00", "period": "2026-2", "capacity": 30, "status": "ACTIVE"}
                 """.formatted(saved.getId(), subject.getId(), teacher.getId());
 
         mockMvc.perform(get("/api/courses/" + saved.getId()))
@@ -183,7 +185,7 @@ class CourseIntegrationTest {
     }
 
     @Test
-    void shouldDelete_thenReturn404OnSubsequentGet() throws Exception {
+    void shouldDelete_thenMarkInactiveWithoutRemovingRow_andBeIdempotent() throws Exception {
         Subject subject = saveSubject("Distributed Systems");
         Teacher teacher = saveTeacher("course-delete@example.com");
         Course saved = saveCourse(subject, teacher, "2026-2", 30);
@@ -191,8 +193,50 @@ class CourseIntegrationTest {
         mockMvc.perform(delete("/api/courses/" + saved.getId()))
                 .andExpect(status().isNoContent());
 
+        assertThat(courseRepository.findById(saved.getId())).isPresent();
+        assertThat(courseRepository.findById(saved.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecordStatus.INACTIVE);
+
+        mockMvc.perform(delete("/api/courses/" + saved.getId()))
+                .andExpect(status().isNoContent());
+
+        assertThat(courseRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldReturn200WithInactiveStatus_whenCourseIsInactive() throws Exception {
+        Subject subject = saveSubject("Distributed Systems");
+        Teacher teacher = saveTeacher("course-inactive-read@example.com");
+        Course saved = saveCourse(subject, teacher, "2026-2", 30);
+        saved.setStatus(RecordStatus.INACTIVE);
+        courseRepository.save(saved);
+
         mockMvc.perform(get("/api/courses/" + saved.getId()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(saved.getId()))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+    }
+
+    @Test
+    void shouldHideInactiveCoursesInList_andShowThemWithIncludeInactive() throws Exception {
+        Subject subject = saveSubject("Distributed Systems");
+        Teacher teacher = saveTeacher("course-inactive-list@example.com");
+        Course active = saveCourse(subject, teacher, "2026-1", 30);
+        Course inactive = saveCourse(subject, teacher, "2026-2", 30);
+        inactive.setStatus(RecordStatus.INACTIVE);
+        courseRepository.save(inactive);
+
+        mockMvc.perform(get("/api/courses"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(active.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("ACTIVE"));
+
+        mockMvc.perform(get("/api/courses").param("includeInactive", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[1].id").value(inactive.getId()))
+                .andExpect(jsonPath("$.content[1].status").value("INACTIVE"));
     }
 
     @Test

@@ -37,7 +37,7 @@ public class StudentController {
     }
 
     @GetMapping
-    @Operation(summary = "List students", description = "Returns a paginated, sortable and filterable list of students")
+    @Operation(summary = "List students", description = "Returns active students by default; set includeInactive=true to include INACTIVE records")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Students retrieved successfully",
                     content = @Content(schema = @Schema(implementation = PageResponse.class)))
@@ -50,10 +50,11 @@ public class StudentController {
             @RequestParam(required = false) String firstName,
             @RequestParam(required = false) String lastName,
             @RequestParam(required = false) Long programId,
-            @RequestParam(required = false) String email) {
+            @RequestParam(required = false) String email,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
 
         PageResponse<StudentResponse> response = studentService.getAll(
-                firstName, lastName, programId, email, pageNumber, pageSize, sortBy, sortDirection);
+                firstName, lastName, programId, email, pageNumber, pageSize, sortBy, sortDirection, includeInactive);
 
         return ResponseEntity.ok(response);
     }
@@ -104,9 +105,9 @@ public class StudentController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete student", description = "Deletes a student by its identifier")
+    @Operation(summary = "Deactivate student", description = "Marks a student as INACTIVE and keeps the row")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Student deleted successfully"),
+            @ApiResponse(responseCode = "204", description = "Student marked as INACTIVE"),
             @ApiResponse(responseCode = "404", description = "Student not found",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })

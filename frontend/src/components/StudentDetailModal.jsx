@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, User, BookOpen, GraduationCap, Award, Calendar, Clock } from 'lucide-react';
 import { apiRequest, sanitizeMediaUrl } from '../api/client';
+import EnrollmentForm from './EnrollmentForm';
 
 export default function StudentDetailModal({ studentId, isOpen, onClose }) {
   const [detail, setDetail] = useState(null);
@@ -121,6 +122,10 @@ export default function StudentDetailModal({ studentId, isOpen, onClose }) {
                   <BookOpen className="h-4 w-4 text-purple-400" />
                   <span>Asignaturas Registradas ({enrollments.length})</span>
                 </h5>
+
+                <div className="mb-3">
+                  <EnrollmentForm studentId={studentId} onEnrolled={() => loadDetail(studentId)} />
+                </div>
 
                 {enrollments.length === 0 ? (
                   <div className="p-6 rounded-xl bg-slate-950/40 border border-slate-800 text-xs text-slate-400 text-center">

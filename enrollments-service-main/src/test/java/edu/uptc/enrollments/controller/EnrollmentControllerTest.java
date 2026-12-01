@@ -3,9 +3,17 @@ package edu.uptc.enrollments.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.uptc.enrollments.dto.common.PagedResponse;
 import edu.uptc.enrollments.dto.request.CreateEnrollmentRequest;
+import edu.uptc.enrollments.dto.response.CourseSeatsResponse;
+import edu.uptc.enrollments.dto.response.EnrollmentRegistrationResult;
 import edu.uptc.enrollments.dto.response.EnrollmentResponse;
 import edu.uptc.enrollments.dto.response.GradeResponse;
 import edu.uptc.enrollments.entity.EnrollmentStatus;
+import edu.uptc.enrollments.exception.AlreadyEnrolledException;
+import edu.uptc.enrollments.exception.CourseFullException;
+import edu.uptc.enrollments.exception.DependencyUnavailableException;
+import edu.uptc.enrollments.exception.IdempotencyPayloadMismatchException;
+import edu.uptc.enrollments.exception.ReferencedResourceInactiveException;
+import edu.uptc.enrollments.exception.ReferencedResourceNotFoundException;
 import edu.uptc.enrollments.exception.ResourceNotFoundException;
 import edu.uptc.enrollments.service.EnrollmentService;
 import org.junit.jupiter.api.DisplayName;
@@ -23,13 +31,19 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(EnrollmentController.class)
 class EnrollmentControllerTest {
+
+    private static final String VALID_ENROLLMENT_JSON = """
+            {"studentId":12,"courseId":7,"period":"2026-2","status":"ACTIVE"}
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -89,7 +103,6 @@ class EnrollmentControllerTest {
     @Test
     @DisplayName("POST /api/enrollments with invalid payload should return 400 Bad Request")
     void createEnrollment_InvalidPayload_ReturnsBadRequest() throws Exception {
-        // Missing required fields
         CreateEnrollmentRequest invalidRequest = new CreateEnrollmentRequest(
                 null, -1L, "", null, null, null);
 
@@ -116,5 +129,144 @@ class EnrollmentControllerTest {
                 .andExpect(jsonPath("$.message").value("Enrollment with id 999 was not found"))
                 .andExpect(jsonPath("$.path").value("/api/enrollments/999"))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments with an unknown student should return 422")
+    void createEnrollment_StudentNotFound_ReturnsUnprocessableEntity() throws Exception {
+        when(enrollmentService.createEnrollment(any(), any())).thenThrow(
+                new ReferencedResourceNotFoundException("No existe: student 99", "StudentNotFound"));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.error").value("Unprocessable Entity"))
+                .andExpect(jsonPath("$.message").value("No existe: student 99"))
+                .andExpect(request().attribute("errorType", "StudentNotFound"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments with an INACTIVE course should return 422")
+    void createEnrollment_CourseInactive_ReturnsUnprocessableEntity() throws Exception {
+        when(enrollmentService.createEnrollment(any(), any())).thenThrow(
+                new ReferencedResourceInactiveException("Course 7 is INACTIVE", "CourseInactive"));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.message").value("Course 7 is INACTIVE"))
+                .andExpect(request().attribute("errorType", "CourseInactive"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments with an unavailable dependency should return 503")
+    void createEnrollment_DependencyUnavailable_ReturnsServiceUnavailable() throws Exception {
+        when(enrollmentService.createEnrollment(any(), any())).thenThrow(
+                new DependencyUnavailableException("Dependency unavailable: subjects-service", null));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.error").value("Service Unavailable"))
+                .andExpect(jsonPath("$.message").value("Dependency unavailable: subjects-service"))
+                .andExpect(request().attribute("errorType", "DependencyUnavailable"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments with a replayed idempotency key returns 200 and the original enrollment")
+    void createEnrollment_IdempotentReplay_ReturnsOk() throws Exception {
+        EnrollmentResponse enrollment = new EnrollmentResponse(
+                45L, 12L, 7L, "2026-2", EnrollmentStatus.ACTIVE, LocalDate.parse("2026-08-20"), List.of());
+        when(enrollmentService.createEnrollment(any(), eq("key-1")))
+                .thenReturn(new EnrollmentRegistrationResult(enrollment, true));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(45))
+                .andExpect(request().attribute("errorType", "IdempotentReplay"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments when course is full returns 409 with CupoAgotado")
+    void createEnrollment_CourseFull_ReturnsConflict() throws Exception {
+        when(enrollmentService.createEnrollment(any(), any()))
+                .thenThrow(new CourseFullException("No seats left for course 7"));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("No seats left for course 7"))
+                .andExpect(request().attribute("errorType", "CupoAgotado"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments when student is already enrolled returns 409 with AlreadyEnrolled")
+    void createEnrollment_AlreadyEnrolled_ReturnsConflict() throws Exception {
+        when(enrollmentService.createEnrollment(any(), any()))
+                .thenThrow(new AlreadyEnrolledException("Student 12 is already enrolled"));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(request().attribute("errorType", "AlreadyEnrolled"));
+    }
+
+    @Test
+    @DisplayName("POST /api/enrollments with a reused key and different payload returns 422")
+    void createEnrollment_IdempotencyKeyReusedWithDifferentPayload_ReturnsUnprocessableEntity() throws Exception {
+        when(enrollmentService.createEnrollment(any(), eq("key-1")))
+                .thenThrow(new IdempotencyPayloadMismatchException("Idempotency key was already used"));
+
+        mockMvc.perform(post("/api/enrollments")
+                        .header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ENROLLMENT_JSON))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(request().attribute("errorType", "IdempotencyKeyReuse"));
+    }
+
+    @Test
+    @DisplayName("GET /api/enrollments/courses/{courseId}/seats returns current availability")
+    void getCourseSeats_ReturnsSeatAvailability() throws Exception {
+        when(enrollmentService.getCourseSeats(7L)).thenReturn(new CourseSeatsResponse(7L, 30, 12));
+
+        mockMvc.perform(get("/api/enrollments/courses/7/seats")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courseId").value(7))
+                .andExpect(jsonPath("$.capacity").value(30))
+                .andExpect(jsonPath("$.seatsLeft").value(12));
+    }
+
+    @Test
+    @DisplayName("GET /api/enrollments/courses/{courseId}/seats when missing returns 404")
+    void getCourseSeats_WhenMissing_ReturnsNotFound() throws Exception {
+        when(enrollmentService.getCourseSeats(9L))
+                .thenThrow(new ResourceNotFoundException("Course seats for course 9 were not found"));
+
+        mockMvc.perform(get("/api/enrollments/courses/9/seats")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/enrollments/{id} returns 204 for a logical cancellation")
+    void deleteEnrollment_ReturnsNoContent() throws Exception {
+        mockMvc.perform(delete("/api/enrollments/1")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNoContent());
     }
 }

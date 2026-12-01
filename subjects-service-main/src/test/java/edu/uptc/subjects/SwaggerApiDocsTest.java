@@ -31,7 +31,7 @@ class SwaggerApiDocsTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void shouldExposeExactlyTheFifteenContractEndpoints() throws Exception {
+    void shouldExposeExactlyTheNineteenContractEndpoints() throws Exception {
         MvcResult result = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -44,6 +44,10 @@ class SwaggerApiDocsTest {
         Map<String, Set<String>> expected = Map.of(
                 "/api/subjects", ops("get", "post"),
                 "/api/subjects/{id}", ops("get", "put", "delete"),
+                "/api/subjects/{id}/pdf", ops("post"),
+                "/api/subjects/{id}/documents", ops("get"),
+                "/api/subjects/{id}/pdf-url", ops("get"),
+                "/api/subjects/{id}/documents/{docId}", ops("delete"),
                 "/api/teachers", ops("get", "post"),
                 "/api/teachers/{id}", ops("get", "put", "delete"),
                 "/api/courses", ops("get", "post"),
@@ -53,7 +57,7 @@ class SwaggerApiDocsTest {
         paths.fieldNames().forEachRemaining(pathNames::add);
 
         assertEquals(expected.keySet().size(), pathNames.stream().filter(p -> !p.startsWith("/test")).count(),
-                "Only the §6.1 contract paths plus test-support paths must exist");
+                 "Only the documented subject, teacher, course, and document paths plus test-support paths must exist");
         assertTrue(pathNames.stream().filter(p -> p.startsWith("/test")).allMatch(p -> p.matches("/test/[a-z-]+")),
                 "Non-contract paths must be the test-support endpoints only");
 
@@ -66,7 +70,7 @@ class SwaggerApiDocsTest {
             totalOperations += actual.size();
         }
 
-        assertEquals(15, totalOperations, "Exactly the 15 endpoints defined in §6.1");
+        assertEquals(19, totalOperations, "Exactly the 19 documented endpoints");
     }
 
     private static Set<String> ops(String... methods) {

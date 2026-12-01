@@ -2,6 +2,8 @@ package co.edu.uptc.students.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -31,6 +33,10 @@ public class Student {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "program_id", nullable = false)
     private Program program;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "varchar(10) default 'ACTIVE'")
+    private RecordStatus status = RecordStatus.ACTIVE;
 
     @Column(name = "photo_blob_name")
     private String photoBlobName;
@@ -96,6 +102,14 @@ public class Student {
 
     public void setProgram(Program program) {
         this.program = program;
+    }
+
+    public RecordStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(RecordStatus status) {
+        this.status = status;
     }
 
     public String getPhotoBlobName() {

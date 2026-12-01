@@ -1,0 +1,51 @@
+
+{
+  "_ayuda": "Por endpoint (METODO ruta-normalizada) se declaran los campos del cuerpo que SÍ se guardan. Todo lo demás se descarta. Si el endpoint no aparece, el cuerpo queda vacío.",
+  "max_body_chars": 500,
+  "campos_prohibidos_siempre": [
+    "password",
+    "contrasena",
+    "clave",
+    "token",
+    "authorization",
+    "access_token",
+    "refresh_token",
+    "documento",
+    "cedula",
+    "correo",
+    "email",
+    "telefono"
+  ],
+  "pseudonimizar_campos": [],
+  "permitidos": {
+    "POST /api/enrollments": [
+      "studentId",
+      "courseId",
+      "period",
+      "status"
+    ],
+    "PUT /api/enrollments/{id}": [
+      "status",
+      "courseId",
+      "period"
+    ],
+    "POST /api/courses": [
+      "subjectId",
+      "teacherId",
+      "period",
+      "capacity"
+    ],
+    "PUT /api/courses/{id}": [
+      "subjectId",
+      "teacherId",
+      "period",
+      "capacity"
+    ],
+    "POST /api/students": [
+      "programId"
+    ],
+    "PUT /api/students/{id}": [
+      "programId"
+    ]
+  }
+}

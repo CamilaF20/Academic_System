@@ -40,6 +40,12 @@ public class Enrollment {
     @Column(name = "enrollment_date", nullable = false)
     private LocalDate enrollmentDate;
 
+    @Column(name = "idempotency_key", length = 64)
+    private String idempotencyKey;
+
+    @Column(name = "idempotency_fingerprint", length = 64)
+    private String idempotencyFingerprint;
+
     @OneToMany(mappedBy = "enrollment", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Grade> grades = new ArrayList<>();
 
@@ -64,6 +70,17 @@ public class Enrollment {
         this.period = period;
         this.status = status;
         this.enrollmentDate = enrollmentDate;
+    }
+
+    public Enrollment(Long studentId, Long courseId, String period, EnrollmentStatus status, LocalDate enrollmentDate,
+                      String idempotencyKey, String idempotencyFingerprint) {
+        this.studentId = studentId;
+        this.courseId = courseId;
+        this.period = period;
+        this.status = status;
+        this.enrollmentDate = enrollmentDate;
+        this.idempotencyKey = idempotencyKey;
+        this.idempotencyFingerprint = idempotencyFingerprint;
     }
 
     public void addGrade(Grade grade) {
@@ -132,6 +149,22 @@ public class Enrollment {
 
     public void setEnrollmentDate(LocalDate enrollmentDate) {
         this.enrollmentDate = enrollmentDate;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    public String getIdempotencyFingerprint() {
+        return idempotencyFingerprint;
+    }
+
+    public void setIdempotencyFingerprint(String idempotencyFingerprint) {
+        this.idempotencyFingerprint = idempotencyFingerprint;
     }
 
     public List<Grade> getGrades() {

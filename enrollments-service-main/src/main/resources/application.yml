@@ -4,6 +4,16 @@ server:
     include-message: always
     include-binding-errors: always
 
+clients:
+  students:
+    base-url: ${STUDENTS_SERVICE_URL:http://localhost:8081}
+    connect-timeout: 2s
+    read-timeout: 2s
+  subjects:
+    base-url: ${SUBJECTS_SERVICE_URL:http://localhost:8082}
+    connect-timeout: 2s
+    read-timeout: 2s
+
 spring:
   application:
     name: enrollments-service
@@ -27,7 +37,7 @@ spring:
 
   sql:
     init:
-      mode: always
+      mode: ${SEED_ENABLED:never}
       continue-on-error: true
 
 management:

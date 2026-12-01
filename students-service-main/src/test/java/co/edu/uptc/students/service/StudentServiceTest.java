@@ -26,6 +26,7 @@ import co.edu.uptc.students.dto.PageResponse;
 import co.edu.uptc.students.dto.StudentRequest;
 import co.edu.uptc.students.dto.StudentResponse;
 import co.edu.uptc.students.entity.Program;
+import co.edu.uptc.students.entity.RecordStatus;
 import co.edu.uptc.students.entity.Student;
 import co.edu.uptc.students.exception.DuplicateResourceException;
 import co.edu.uptc.students.exception.ResourceNotFoundException;
@@ -62,7 +63,7 @@ class StudentServiceTest {
         when(studentRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
         PageResponse<StudentResponse> response = studentService.getAll(
-                null, null, null, null, 0, 10, "id", "asc");
+                null, null, null, null, 0, 10, "id", "asc", false);
 
         assertThat(response.content()).hasSize(1);
         assertThat(response.content().get(0).email()).isEqualTo("laura.gomez@uptc.edu.co");
@@ -152,12 +153,37 @@ class StudentServiceTest {
     }
 
     @Test
-    void delete_shouldRemoveStudent_whenExists() {
+    void delete_shouldMarkInactiveWithoutRemovingStudent_whenExists() {
         when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
 
         studentService.delete(1L);
 
-        verify(studentRepository, times(1)).delete(student);
+        assertThat(student.getStatus()).isEqualTo(RecordStatus.INACTIVE);
+        verify(studentRepository, times(1)).save(student);
+        verify(studentRepository, never()).delete(student);
+    }
+
+    @Test
+    void delete_shouldBeIdempotent_whenStudentIsAlreadyInactive() {
+        student.setStatus(RecordStatus.INACTIVE);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
+
+        studentService.delete(1L);
+        studentService.delete(1L);
+
+        assertThat(student.getStatus()).isEqualTo(RecordStatus.INACTIVE);
+        verify(studentRepository, times(2)).save(student);
+        verify(studentRepository, never()).delete(student);
+    }
+
+    @Test
+    void getById_shouldReturnInactiveStatus_whenStudentIsInactive() {
+        student.setStatus(RecordStatus.INACTIVE);
+        when(studentRepository.findById(1L)).thenReturn(Optional.of(student));
+
+        StudentResponse response = studentService.getById(1L);
+
+        assertThat(response.status()).isEqualTo(RecordStatus.INACTIVE);
     }
 
     @Test

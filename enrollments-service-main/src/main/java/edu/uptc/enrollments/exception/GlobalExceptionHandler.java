@@ -1,6 +1,7 @@
 package edu.uptc.enrollments.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -81,6 +82,32 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
     }
 
+    @ExceptionHandler(CourseFullException.class)
+    public ResponseEntity<ErrorResponse> handleCourseFull(CourseFullException ex, HttpServletRequest request) {
+        request.setAttribute("errorType", CourseFullException.ERROR_TYPE);
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AlreadyEnrolledException.class)
+    public ResponseEntity<ErrorResponse> handleAlreadyEnrolled(AlreadyEnrolledException ex, HttpServletRequest request) {
+        request.setAttribute("errorType", AlreadyEnrolledException.ERROR_TYPE);
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(IdempotencyPayloadMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleIdempotencyPayloadMismatch(IdempotencyPayloadMismatchException ex,
+                                                                          HttpServletRequest request) {
+        request.setAttribute("errorType", IdempotencyPayloadMismatchException.ERROR_TYPE);
+        return buildErrorResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex,
+                                                                      HttpServletRequest request) {
+        request.setAttribute("errorType", AlreadyEnrolledException.ERROR_TYPE);
+        return buildErrorResponse(HttpStatus.CONFLICT, "Enrollment conflicts with an existing record", request);
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String message = String.format("Parameter '%s' invalid value: '%s'", ex.getName(), ex.getValue());
@@ -104,6 +131,40 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    @ExceptionHandler(ReferencedResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleReferencedResourceNotFound(ReferencedResourceNotFoundException ex,
+                                                                          HttpServletRequest request) {
+        request.setAttribute("errorType", ex.getErrorType());
+        return buildErrorResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ReferencedResourceInactiveException.class)
+    public ResponseEntity<ErrorResponse> handleReferencedResourceInactive(ReferencedResourceInactiveException ex,
+                                                                          HttpServletRequest request) {
+        request.setAttribute("errorType", ex.getErrorType());
+        return buildErrorResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DependencyUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleDependencyUnavailable(DependencyUnavailableException ex,
+                                                                     HttpServletRequest request) {
+        request.setAttribute("errorType", ex.getErrorType());
+        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
+    private ResponseEntity<ErrorResponse> buildErrorResponse(HttpStatus status,
+                                                             String message,
+                                                             HttpServletRequest request) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                LocalDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                message,
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(status).body(errorResponse);
     }
 
     @ExceptionHandler(Exception.class)

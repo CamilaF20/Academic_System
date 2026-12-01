@@ -1,10 +1,13 @@
 package co.edu.uptc.apigateway.service;
+import co.edu.uptc.apigateway.logging.TraceContext;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
@@ -32,19 +35,29 @@ public class StudentDetailService {
             @Value("${SUBJECTS_SERVICE_URL:http://localhost:8082}") String subjectsUrl,
             @Value("${ENROLLMENTS_SERVICE_URL:http://localhost:8083}") String enrollmentsUrl) {
 
-        this.webClient = webClientBuilder.build();
+        this.webClient = webClientBuilder
+                .filter(TraceContext.forwardTraceId())
+                .build();
         this.objectMapper = objectMapper;
-
         this.studentsUrl = removeTrailingSlash(studentsUrl);
         this.subjectsUrl = removeTrailingSlash(subjectsUrl);
         this.enrollmentsUrl = removeTrailingSlash(enrollmentsUrl);
     }
 
+    private Mono<JsonNode> getRequiredStudent(Long studentId) {
+        return webClient.get()
+                .uri(studentsUrl + "/api/students/" + studentId)
+                .retrieve()
+                .onStatus(status -> status.value() == 404, response -> Mono.error(
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Student " + studentId + " not found")))
+                .onStatus(HttpStatusCode::isError, response -> Mono.error(
+                        new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Students service unavailable")))
+                .bodyToMono(JsonNode.class);
+    }
+
     public Mono<JsonNode> getStudentDetail(Long studentId) {
 
-        return getJson(
-                studentsUrl + "/api/students/" + studentId
-        ).flatMap(student -> {
+        return getRequiredStudent(studentId).flatMap(student -> {
 
             Mono<JsonNode> enrollmentsResult =
                     getJson(

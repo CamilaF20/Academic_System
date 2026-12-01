@@ -2,8 +2,8 @@ package co.edu.uptc.apigateway.security;
 
 import io.jsonwebtoken.Claims;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cloud.gateway.filter.GatewayFilterChain;
-import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.web.server.WebFilter;
+import org.springframework.web.server.WebFilterChain;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +14,8 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
+
+import co.edu.uptc.apigateway.logging.GatewayRequestLogWebFilter;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -23,7 +25,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
-public class AuthenticationAndAuthorizationFilter implements GlobalFilter, Ordered {
+public class AuthenticationAndAuthorizationFilter implements WebFilter, Ordered {
 
     private static final List<String> PUBLIC_PATH_PREFIXES = List.of(
             "/api/auth/",
@@ -45,7 +47,7 @@ public class AuthenticationAndAuthorizationFilter implements GlobalFilter, Order
     }
 
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         if (!securityEnabled) {
             return chain.filter(exchange);
         }
@@ -79,6 +81,8 @@ public class AuthenticationAndAuthorizationFilter implements GlobalFilter, Order
 
         String role = claims.get("role", String.class);
         String username = claims.getSubject();
+        exchange.getAttributes().put(GatewayRequestLogWebFilter.USER_ID_ATTRIBUTE, username);
+        exchange.getAttributes().put(GatewayRequestLogWebFilter.ROLE_ATTRIBUTE, role);
         Object studentIdObj = claims.get("studentId");
         Long tokenStudentId = null;
         if (studentIdObj instanceof Number num) {
